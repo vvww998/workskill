@@ -1,0 +1,16 @@
+{
+  "title":"首报确认",
+  "source":"业务规则",
+  "initial":{"pending":false},
+  "nodes":{
+    "A":["发送",1,"建立待确认记录",{"pending":true}],
+    "B":["检查应答",2,"核对流水号"],
+    "C":["完成",3,"收到匹配应答",{"pending":false}],
+    "D":["继续等待",4,"保留原请求"]
+  },
+  "edges":[["A","B"],["B","C","匹配"],["B","D","错号"],["D","B","再收"]],
+  "cases":[
+    {"name":"正常","path":"A B C","expect":{"pending":false}},
+    {"name":"先错后对","path":["A B",{"node":"D","at":10,"note":"错号不清除请求","changes":{"ignored":1}},{"node":"B","at":20},"C"],"expect":{"pending":false,"ignored":1}}
+  ]
+}

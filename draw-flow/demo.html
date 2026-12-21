@@ -1,0 +1,144 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>流程回放</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f8;color:#182c43;font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif}main{max-width:1360px;margin:auto;padding:18px}header,nav,.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}h1{font-size:22px;margin:0 auto 0 0}button,select{font:inherit;font-size:14px;border:1px solid #ccd6e2;border-radius:8px;background:white;color:inherit;padding:7px 12px;cursor:pointer;max-width:100%}button:hover{border-color:#245de2}button:disabled{opacity:.45;cursor:default}#step{background:#164ed6;color:white;padding-inline:24px}nav{margin:14px 0}progress{accent-color:#2054dc;width:115px}article{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(310px,1fr);gap:16px;height:calc(100dvh - 155px);min-height:420px}section,aside{background:white;border:1px solid #dae2ed;border-radius:14px;min-width:0;overflow:auto}section{display:flex;flex-direction:column;overflow:hidden}.row{padding:10px 16px;font-size:13px;border-bottom:1px solid #e7edf4}.row button{margin-left:auto}#view{overflow:auto;background:radial-gradient(#d4dfea .8px,transparent .8px) 0 0/16px 16px;flex:1;overflow-anchor:none}svg{display:block;margin:auto;overflow:visible}path{fill:none;stroke:#a6b4c7;stroke-width:2;marker-end:url(#grey)}path.past{stroke:#19947c;marker-end:url(#green)}path.live{stroke:#1657de;stroke-width:4;marker-end:url(#blue);stroke-dasharray:10 4;animation:move .6s linear infinite}@keyframes move{to{stroke-dashoffset:-14}}g.node{cursor:pointer}rect{fill:white;stroke:#abbacf;stroke-width:1.5}.done rect{fill:#e4f8f1;stroke:#188672}.next rect{stroke:#215be5;stroke-dasharray:6 4}.current rect{fill:#164ed6;stroke:#103a9d;stroke-width:3;filter:drop-shadow(0 4px 5px #164ed644)}text{font-size:14px;fill:#203956;text-anchor:middle;pointer-events:none}.current text{fill:white;font-weight:700}.label{font-size:12px;paint-order:stroke;stroke:white;stroke-width:5px}.liveLabel{fill:#164ed6;font-weight:bold}aside{padding:18px;overflow-wrap:anywhere}h2{font-size:20px;margin:6px 0;color:#1749bf}h3{font-size:14px;margin:18px 0 6px}small,footer{color:#556d84}#why{background:#edf4ff;padding:12px;border-radius:8px}pre{font:13px/1.65 Consolas,monospace;white-space:pre-wrap;margin:6px 0}#history button{display:block;text-align:left;width:100%;border:none;padding:6px}#history button:first-child{background:#e6f6ef;color:#00634e}#error{color:#b21732}footer{font-size:12px;margin-top:8px}@media(max-width:760px){main{padding:9px}article{display:flex;flex-direction:column;height:auto}section{height:45dvh}aside{max-height:46dvh}nav{gap:4px}button,select{padding:6px}header{gap:4px}.row{padding:5px}footer{display:none}}@media(prefers-reduced-motion:reduce){path.live{animation:none}}
+</style>
+<main><header><h1></h1><small>标准 · 路径回放</small><select id="graph" aria-label="场景"></select><select id="cases" aria-label="测试用例"></select></header>
+<nav><button id="reset">重置</button><button id="back">后退</button><button id="step">单步 →</button><button id="auto">自动</button><button id="end">跑完</button><button id="all">检查路径</button><progress></progress><b id="count"></b></nav>
+<div id="results"></div><div id="error" role="alert"></div>
+<article><section><div class="row"><b style="color:#164ed6">● 当前</b><span style="color:#188672">✓ 已走过</span>┄ 下一步<button id="locate">定位当前</button></div><div id="view"></div></section>
+<aside><small id="time"></small><h2 id="now" aria-live="polite"></h2><small id="src"></small><p id="why"></p><b id="future"></b><div id="inspect"></div><h3>变量变化</h3><pre id="changes"></pre><details><summary>完整状态</summary><pre id="state"></pre></details><h3>执行日志 · 点击回看</h3><div id="history"></div></aside></article>
+<footer>← 后退　→ 单步　A 自动 / 暂停　R 重置　Enter 跑完　Esc 暂停　·　点击节点查看来源，不改变执行位置</footer></main>
+<script>
+const $=id=>document.getElementById(id), put=(id,v)=>$(id).textContent=v;
+window.onerror=msg=>put('error',msg);
+const graphs=JSON.parse("[{\"title\":\"首报确认\",\"desc\":\"\",\"nodes\":{\"A\":[\"发送\",\"业务规则:1\",\"建立待确认记录\"],\"B\":[\"检查应答\",\"业务规则:2\",\"核对流水号\"],\"C\":[\"完成\",\"业务规则:3\",\"收到匹配应答\"],\"D\":[\"继续等待\",\"业务规则:4\",\"保留原请求\"]},\"edges\":[[\"A\",\"B\",\"\"],[\"B\",\"C\",\"匹配\"],[\"B\",\"D\",\"错号\"],[\"D\",\"B\",\"再收\"]],\"cases\":[{\"title\":\"正常\",\"initial\":{\"pending\":false},\"frames\":[{\"id\":\"A\",\"edge\":-1,\"reason\":\"建立待确认记录\",\"note\":\"\",\"log\":\"\",\"state\":{\"pending\":true},\"at\":0,\"f\":{\"op\":\"\"}},{\"id\":\"B\",\"edge\":0,\"reason\":\"核对流水号\",\"note\":\"\",\"log\":\"\",\"state\":{\"pending\":true},\"at\":0,\"f\":{\"op\":\"\"}},{\"id\":\"C\",\"edge\":1,\"reason\":\"收到匹配应答\",\"note\":\"匹配\",\"log\":\"\",\"state\":{\"pending\":false},\"at\":0,\"f\":{\"op\":\"匹配\"}}],\"ids\":[\"A\",\"B\",\"C\"]},{\"title\":\"先错后对\",\"initial\":{\"pending\":false},\"frames\":[{\"id\":\"A\",\"edge\":-1,\"reason\":\"建立待确认记录\",\"note\":\"\",\"log\":\"\",\"state\":{\"pending\":true},\"at\":0,\"f\":{\"op\":\"\"}},{\"id\":\"B\",\"edge\":0,\"reason\":\"核对流水号\",\"note\":\"\",\"log\":\"\",\"state\":{\"pending\":true},\"at\":0,\"f\":{\"op\":\"\"}},{\"id\":\"D\",\"edge\":2,\"reason\":\"错号不清除请求\",\"note\":\"错号\",\"log\":\"\",\"state\":{\"pending\":true,\"ignored\":1},\"at\":10,\"f\":{\"op\":\"错号\"}},{\"id\":\"B\",\"edge\":3,\"reason\":\"核对流水号\",\"note\":\"再收\",\"log\":\"\",\"state\":{\"pending\":true,\"ignored\":1},\"at\":20,\"f\":{\"op\":\"再收\"}},{\"id\":\"C\",\"edge\":1,\"reason\":\"收到匹配应答\",\"note\":\"匹配\",\"log\":\"\",\"state\":{\"pending\":false,\"ignored\":1},\"at\":20,\"f\":{\"op\":\"匹配\"}}],\"ids\":[\"A\",\"B\",\"D\",\"B\",\"C\"]}],\"project\":\"首报确认\"}]");
+let graph,frames=[],index=0,timer,boxes,lines;
+const json=JSON.stringify,copy=structuredClone;
+function simulate(g,c){
+ if(c.frames)return c.frames;
+ const pairs=new Set();
+ for(const [a,b] of g.edges){
+ const key=json([a,b]);if(pairs.has(key))throw Error('重复连线 '+a+' → '+b);pairs.add(key);
+ }
+ const state=g.reset(), out=[];
+ let prev=null,at=0;
+ for(const event of c.steps){
+  const {expect,note,...f}=copy(event);
+  if(!note||!expect||!Number.isFinite(f.at??at)||(f.at??at)<at)throw Error('检查时间、说明和预期节点 '+note);
+  at=f.at??at;
+  const start=out.length;
+  g.step(state,{...f,at},(id,reason,log='')=>{
+   if(!Object.hasOwn(g.nodes,id)||!reason)throw Error('未知节点或原因缺失 '+id);
+   const edge=prev===null?-1:g.edges.findIndex(([a,b])=>a===prev&&b===id);
+   if(prev!==null&&edge<0)throw Error('缺少连线 '+prev+' → '+id);
+   out.push({id,edge,reason,log,state:copy(state),at,note,f});prev=id;
+  });
+  const actual=out.slice(start).map(r=>r.id).join(' ');
+  if(!actual||actual!==expect)throw Error(note+' 预期 '+expect+' 实际 '+actual);
+ }
+ if(!out.length||c.check(state)!==true)throw Error('终态断言失败 '+c.title);
+ return out;
+}
+function svg(tag,attrs,parent,txt){
+ const el=document.createElementNS('http://www.w3.org/2000/svg',tag);
+ for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);
+ if(txt!=null)el.textContent=txt;parent.append(el);return el;
+}
+function draw(){
+ const ids=Object.keys(graph.nodes),pos=id=>ids.indexOf(id)*128+65;
+ const lanes=[[],[]],routes=graph.edges.map(([a,b])=>{
+  if(!graph.nodes[a]||!graph.nodes[b])throw Error('连线节点不存在 '+a+b);
+  let y=pos(a),z=pos(b);
+  if(z-y===128)return null;
+  const side=z>y?1:0, list=lanes[side],lo=Math.min(y,z),hi=Math.max(y,z);
+  let i=list.findIndex(l=>l.every(([p,q])=>lo>q||hi<p));
+  if(i<0){i=list.length;list.push([])}list[i].push([lo,hi]);return (side?1:-1)*(171+i*34);
+ });
+ const x=200+34*Math.max(0,...lanes.map(l=>l.length-1));
+ $('view').replaceChildren();
+ const root=svg('svg',{width:x*2,height:128*ids.length},$('view'));
+ for(const [id,color] of [['grey','#a6b4c7'],['green','#19947c'],['blue','#1657de']]){
+ const m=svg('marker',{id,markerWidth:10,markerHeight:10,refX:9,refY:5,orient:'auto',markerUnits:'userSpaceOnUse'},root);
+ svg('polygon',{points:'0,0 10,5 0,10',fill:color},m)}
+ lines=graph.edges.map(([a,b,label],i)=>{
+ const y=pos(a),z=pos(b),r=routes[i],s=Math.sign(r),u=x+130*s,v=x+r;
+ const d=!r?'M'+x+' '+(y+36)+'V'+(z-38):'M'+u+' '+(y-11)+'H'+v+'V'+(z+11)+'H'+(u+s*2);
+ const group=svg('g',{},root);
+ return [svg('path',{d,'data-edge':i},group),svg('text',{x:r?v:x,y:r?y-19:y+60,class:'label'},group,label||'')];
+ });
+ boxes=new Map(ids.map(id=>{
+ const [title,source,info]=graph.nodes[id],y=pos(id);
+ const box=svg('g',{class:'node','data-node':id},root);
+ svg('rect',{x:x-130,y:y-36,width:260,height:72,rx:12},box);
+ svg('title',{},box,title+' · '+info);
+ const badge=svg('text',{x,y:y-13,style:'font-size:12px'},box);
+ const t=svg('text',{x,y:y+15},box,title);
+ if(t.getComputedTextLength()>240){t.setAttribute('textLength',240);t.setAttribute('lengthAdjust','spacingAndGlyphs')}
+ box.onclick=()=>{stop();put('inspect','查看 '+id+' · '+title+' ｜ '+source+' ｜ '+info)};
+ return [id,{box,badge}]}));
+}
+function locate(){
+ const v=$('view'),b=v.querySelector('.current')||v.querySelector('.next');if(!b)return;
+ const a=b.getBoundingClientRect(),p=v.getBoundingClientRect();
+ v.scrollBy(a.left+a.width/2-p.left-v.clientWidth/2,a.top+a.height/2-p.top-v.clientHeight*.42);
+}
+function paint(){
+ const past=frames.slice(0,index),r=past.at(-1),n=frames[index],prev=past.at(-2),visited=new Set(past.map(t=>t.id)),edges=new Set(past.map(t=>t.edge));
+ for(const [id,{box,badge}] of boxes){
+ const active=id===r?.id,next=id===n?.id,done=visited.has(id);
+ box.setAttribute('class','node '+(active?'current':(done?'done ':'')+(next?'next':'')));
+ badge.textContent=(active?'▶ 当前 '+index+' · ':next?'下一步 · ':done?'✓ ':'')+id;
+ }
+ lines.forEach(([line,label],i)=>{
+ const live=i===r?.edge;line.setAttribute('class',live?'live':edges.has(i)?'past':'');
+ label.setAttribute('class',live?'label liveLabel':'label');
+ if(live)line.parentNode.parentNode.insertBefore(line.parentNode,$('view').querySelector('.node'));
+ });
+ const name=t=>t.id+' · '+graph.nodes[t.id][0];
+ put('count',index+' / '+frames.length);Object.assign(document.querySelector('progress'),{max:frames.length,value:index});
+ put('time',r?'T + '+r.at+' ms　'+r.f.op+'　'+(prev?prev.id+' → ':'')+r.id:'等待开始');
+ put('now',r?name(r):graph.title);
+ put('src',r?graph.nodes[r.id][1]+' ｜ '+graph.nodes[r.id][2]:graph.desc);
+ put('why',r?[r.reason,graph.reset?r.note:'',r.log].filter(Boolean).join(' · '):'点击单步执行第一个节点');
+ put('future',n?'下一步　'+name(n)+'　'+n.at+' ms · '+(graph.reset?n.note+' '+json(n.f):n.note):'本用例已结束');
+ put('inspect','');
+ const a=prev?.state??graph.cases[$("cases").selectedIndex]?.initial??graph.reset?.()??{},b=r?.state??a;
+ put('changes',[...new Set([...Object.keys(a),...Object.keys(b)])].filter(k=>json(a[k])!==json(b[k])).map(k=>k+'  '+json(a[k])+' → '+json(b[k])).join('\n')||'无变化');
+ put('state',json(b,null,2));$('history').replaceChildren();
+ past.forEach((t,i)=>{const btn=document.createElement('button');btn.textContent=(i+1)+' · '+t.id+' '+t.reason+' '+t.log;btn.onclick=()=>go(i+1);$('history').prepend(btn)});
+ $('back').disabled=!index;for(const id of ['step','auto','end'])$(id).disabled=!n;
+ if(!n)stop();document.querySelector('aside').scrollTop=0;locate();
+}
+function stop(){clearInterval(timer);timer=null;put('auto','自动')}
+function go(i){stop();index=Math.max(0,Math.min(i,frames.length));paint()}
+function loadCase(){
+ stop();put('error','');put('results','');frames=[];draw();
+ try{frames=simulate(graph,graph.cases[$('cases').selectedIndex])}catch(e){put('error',e.message)}
+ go(0);
+}
+function loadGraph(){
+ graph=graphs[$('graph').selectedIndex];
+ $('cases').replaceChildren(...graph.cases.map(c=>new Option(c.title)));loadCase();
+}
+$('graph').onchange=loadGraph;$('cases').onchange=loadCase;
+$('step').onclick=()=>go(index+1);$('back').onclick=()=>go(index-1);
+$('reset').onclick=()=>go(0);$('end').onclick=()=>go(frames.length);
+$('locate').onclick=locate;window.onresize=locate;
+$('auto').onclick=()=>{if(timer)return stop();put('auto','暂停');timer=setInterval(()=>{index++;paint()},1100)};
+$('all').onclick=()=>{
+ stop();$('results').replaceChildren();
+ graphs.forEach((g,i)=>g.cases.forEach((c,j)=>{
+ const b=document.createElement('button');try{simulate(g,c);b.textContent='✓ '+c.title}catch(e){b.textContent='× '+c.title+' '+e.message;b.style.color='crimson'}
+ b.onclick=()=>{$('graph').selectedIndex=i;loadGraph();$('cases').selectedIndex=j;loadCase();$('results').replaceChildren()};$('results').append(b)
+ }));
+};
+document.onkeydown=e=>{
+ if(e.key==='Escape')return stop();
+ if(e.target.matches('select,input,textarea')||e.ctrlKey||e.altKey||e.metaKey)return;
+ const id=({arrowright:'step',arrowleft:'back',a:'auto',r:'reset',enter:'end'})[e.key.toLowerCase()];
+ if(id){e.preventDefault();$(id).click()}
+};
+window.D29Debug={graphs,simulate,get index(){return index},get frames(){return copy(frames)}};
+document.querySelector('h1').textContent=document.title=graphs[0].project||'流程回放';
+$('graph').replaceChildren(...graphs.map(g=>new Option(g.title)));loadGraph();
+</script></html>
